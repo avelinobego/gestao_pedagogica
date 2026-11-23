@@ -11,6 +11,7 @@ import (
 	"github.com/avelinobego/gestao_pedagogica/shared/plataforma"
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 )
 
 const selectAluno = `
@@ -75,6 +76,20 @@ func ListarTodosAlunos(ctx context.Context) ([]model.Aluno, error) {
 	return alunos, nil
 }
 
+func ListarAlunosElegiveisMatricula(ctx context.Context) ([]model.Aluno, error) {
+	conn, err := obterDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	alunos := make([]model.Aluno, 0)
+	if err := conn.SelectContext(ctx, &alunos,
+		selectAluno+" WHERE status = $1 ORDER BY nome ASC", model.StatusAlunoAtivo,
+	); err != nil {
+		return nil, fmt.Errorf("falha ao listar alunos elegíveis para matrícula: %w", err)
+	}
+	return alunos, nil
+}
+
 func BuscarAluno(ctx context.Context, id uuid.UUID) (model.Aluno, error) {
 	conn, err := obterDB(ctx)
 	if err != nil {
@@ -94,6 +109,9 @@ func CriarAluno(aluno *model.Aluno) plataforma.Handler {
 		}
 		if aluno.Status == "" {
 			aluno.Status = model.StatusAlunoAtivo
+		}
+		if err := domain.ValidarAluno(*aluno); err != nil {
+			return fmt.Errorf("aluno inválido: %w", err)
 		}
 		err := tx.QueryRowxContext(ctx, `
 			INSERT INTO aluno (
@@ -117,6 +135,24 @@ func CriarAluno(aluno *model.Aluno) plataforma.Handler {
 
 func AtualizarAluno(aluno model.Aluno) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		if aluno.ID == uuid.Nil {
+			return errors.New("identificador do aluno é obrigatório")
+		}
+		if err := domain.ValidarAluno(aluno); err != nil {
+			return fmt.Errorf("aluno inválido: %w", err)
+		}
+		var alunoID uuid.UUID
+		if err := tx.GetContext(ctx, &alunoID, `
+			SELECT id FROM aluno WHERE id = $1 FOR UPDATE`, aluno.ID,
+		); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("aluno %s: %w", aluno.ID, sql.ErrNoRows)
+			}
+			return fmt.Errorf("falha ao consultar aluno %s para atualização: %w", aluno.ID, err)
+		}
+		if err := validarMatriculasAtivasAluno(ctx, tx, aluno.ID, aluno.Status, aluno.InstituicaoID); err != nil {
+			return err
+		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE aluno
 			SET instituicao_id = $2, nome = $3, nome_social = $4, cpf = NULLIF($5, ''),
@@ -133,12 +169,68 @@ func AtualizarAluno(aluno model.Aluno) plataforma.Handler {
 
 func InativarAluno(id uuid.UUID) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		var alunoID uuid.UUID
+		if err := tx.GetContext(ctx, &alunoID, `
+			SELECT id FROM aluno WHERE id = $1 FOR UPDATE`, id,
+		); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("aluno %s: %w", id, sql.ErrNoRows)
+			}
+			return fmt.Errorf("falha ao consultar aluno %s para inativação: %w", id, err)
+		}
+		if err := validarMatriculasAtivasAluno(
+			ctx, tx, id, model.StatusAlunoInativo, uuid.Nil,
+		); err != nil {
+			return err
+		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE aluno SET status = $2, atualizado_em = CURRENT_TIMESTAMP WHERE id = $1`,
 			id, model.StatusAlunoInativo,
 		)
 		return verificarLinhasAfetadasTx(result, err, "aluno")
 	}
+}
+
+func validarMatriculasAtivasAluno(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	alunoID uuid.UUID,
+	status model.StatusAluno,
+	instituicaoID uuid.UUID,
+) error {
+	var possuiMatriculasAtivas bool
+	if err := tx.GetContext(ctx, &possuiMatriculasAtivas, `
+		SELECT EXISTS (
+			SELECT 1 FROM matricula
+			WHERE aluno_id = $1 AND status = $2
+		)`, alunoID, model.StatusMatriculaAtiva,
+	); err != nil {
+		return fmt.Errorf("falha ao verificar matrículas ativas do aluno %s: %w", alunoID, err)
+	}
+	if !possuiMatriculasAtivas {
+		return nil
+	}
+	if status != model.StatusAlunoAtivo {
+		return fmt.Errorf("aluno %s: %w", alunoID, domain.ErrAlunoComMatriculasAtivas)
+	}
+	if instituicaoID != uuid.Nil {
+		var turmaIncompativel bool
+		if err := tx.GetContext(ctx, &turmaIncompativel, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM matricula AS m
+				JOIN turma AS t ON t.id = m.turma_id
+				WHERE m.aluno_id = $1 AND m.status = $2
+					AND t.instituicao_id <> $3
+			)`, alunoID, model.StatusMatriculaAtiva, instituicaoID,
+		); err != nil {
+			return fmt.Errorf("falha ao verificar instituição das matrículas ativas do aluno %s: %w", alunoID, err)
+		}
+		if turmaIncompativel {
+			return fmt.Errorf("aluno %s: %w", alunoID, domain.ErrInstituicaoMatriculaIncompativel)
+		}
+	}
+	return nil
 }
 
 func ListarTodosResponsaveis(ctx context.Context) ([]model.Responsavel, error) {
@@ -170,6 +262,9 @@ func CriarResponsavel(responsavel *model.Responsavel) plataforma.Handler {
 		if responsavel == nil {
 			return errors.New("responsável não pode ser nil")
 		}
+		if err := domain.ValidarResponsavel(*responsavel); err != nil {
+			return fmt.Errorf("responsável inválido: %w", err)
+		}
 		err := tx.QueryRowxContext(ctx, `
 			INSERT INTO responsavel (id, nome, cpf, email, telefone, endereco)
 			VALUES (
@@ -189,6 +284,9 @@ func CriarResponsavel(responsavel *model.Responsavel) plataforma.Handler {
 
 func AtualizarResponsavel(responsavel model.Responsavel) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		if err := domain.ValidarResponsavel(responsavel); err != nil {
+			return fmt.Errorf("responsável inválido: %w", err)
+		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE responsavel
 			SET nome = $2, cpf = NULLIF($3, ''), email = $4, telefone = $5, endereco = $6
@@ -225,7 +323,7 @@ func ExcluirResponsavel(id uuid.UUID) plataforma.Handler {
 		if !existe {
 			return fmt.Errorf("responsável %s: %w", id, sql.ErrNoRows)
 		}
-		return fmt.Errorf("responsável %s possui vínculos com alunos e não pode ser excluído", id)
+		return fmt.Errorf("responsável %s não pode ser excluído: %w", id, domain.ErrResponsavelComVinculos)
 	}
 }
 
@@ -266,6 +364,9 @@ func BuscarVinculoAlunoResponsavel(ctx context.Context, alunoID, responsavelID u
 
 func CriarVinculoAlunoResponsavel(vinculo model.AlunoResponsavel) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		if err := domain.ValidarVinculoAlunoResponsavel(vinculo); err != nil {
+			return fmt.Errorf("vínculo aluno-responsável inválido: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO aluno_responsavel (aluno_id, responsavel_id, parentesco, principal)
 			VALUES ($1, $2, $3, $4)`,
@@ -279,6 +380,9 @@ func CriarVinculoAlunoResponsavel(vinculo model.AlunoResponsavel) plataforma.Han
 
 func AtualizarVinculoAlunoResponsavel(vinculo model.AlunoResponsavel) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		if err := domain.ValidarVinculoAlunoResponsavel(vinculo); err != nil {
+			return fmt.Errorf("vínculo aluno-responsável inválido: %w", err)
+		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE aluno_responsavel SET parentesco = $3, principal = $4
 			WHERE aluno_id = $1 AND responsavel_id = $2`,
@@ -322,6 +426,21 @@ func ListarTodasTurmas(ctx context.Context) ([]model.Turma, error) {
 	return turmas, nil
 }
 
+func ListarTurmasElegiveisMatricula(ctx context.Context) ([]model.Turma, error) {
+	db, err := obterDB(ctx)
+	if err != nil {
+		return nil, err
+	}
+	turmas := make([]model.Turma, 0)
+	if err := db.SelectContext(ctx, &turmas,
+		selectTurma+" WHERE status = $1 ORDER BY ano_letivo DESC, nome ASC",
+		model.StatusTurmaAtiva,
+	); err != nil {
+		return nil, fmt.Errorf("falha ao listar turmas elegíveis para matrícula: %w", err)
+	}
+	return turmas, nil
+}
+
 func ListarMatriculasPorAluno(ctx context.Context, alunoID uuid.UUID) ([]model.Matricula, error) {
 	conn, err := obterDB(ctx)
 	if err != nil {
@@ -340,7 +459,7 @@ func BuscarMatricula(ctx context.Context, id uuid.UUID) (model.Matricula, error)
 		return model.Matricula{}, err
 	}
 	var matricula model.Matricula
-	if err := conn.GetContext(ctx, &matricula, selectMatricula+" WHERE id = $1", id); err != nil {
+	if err := conn.GetContext(ctx, &matricula, selectMatriculasComNomes+" WHERE m.id = $1", id); err != nil {
 		return model.Matricula{}, fmt.Errorf("falha ao buscar matrícula %s: %w", id, err)
 	}
 	return matricula, nil
@@ -357,6 +476,9 @@ func CriarMatricula(matricula *model.Matricula) plataforma.Handler {
 		if err := domain.ValidarMatricula(*matricula); err != nil {
 			return fmt.Errorf("matrícula inválida: %w", err)
 		}
+		if err := validarElegibilidadeMatricula(ctx, tx, *matricula, uuid.Nil); err != nil {
+			return err
+		}
 		err := tx.QueryRowxContext(ctx, `
 			INSERT INTO matricula (
 				id, aluno_id, turma_id, numero, data_matricula, data_conclusao, status, observacao
@@ -370,16 +492,137 @@ func CriarMatricula(matricula *model.Matricula) plataforma.Handler {
 			matricula.Observacao,
 		).Scan(&matricula.ID, &matricula.CriadoEm, &matricula.AtualizadoEm)
 		if err != nil {
+			if erroClassificado := classificarErroUnicidadeMatricula(err); erroClassificado != err {
+				return fmt.Errorf("falha ao criar matrícula: %w", erroClassificado)
+			}
 			return fmt.Errorf("falha ao criar matrícula: %w", err)
 		}
 		return nil
 	}
 }
 
+func validarElegibilidadeMatricula(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	matricula model.Matricula,
+	ignorarMatriculaID uuid.UUID,
+) error {
+	var aluno model.Aluno
+	if err := tx.GetContext(ctx, &aluno, `
+		SELECT instituicao_id, status
+		FROM aluno
+		WHERE id = $1
+		FOR UPDATE`, matricula.AlunoID,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("aluno da matrícula %s: %w", matricula.AlunoID, err)
+		}
+		return fmt.Errorf("falha ao consultar aluno da matrícula %s: %w", matricula.AlunoID, err)
+	}
+
+	var turma model.Turma
+	if err := tx.GetContext(ctx, &turma, `
+		SELECT instituicao_id, status
+		FROM turma
+		WHERE id = $1
+		FOR SHARE`, matricula.TurmaID,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("turma da matrícula %s: %w", matricula.TurmaID, err)
+		}
+		return fmt.Errorf("falha ao consultar turma da matrícula %s: %w", matricula.TurmaID, err)
+	}
+
+	if err := domain.ValidarElegibilidadeMatricula(aluno, turma); err != nil {
+		return fmt.Errorf("matrícula inelegível: %w", err)
+	}
+
+	var matriculaDuplicada bool
+	consultaDuplicidade := `
+		SELECT EXISTS (
+			SELECT 1 FROM matricula WHERE aluno_id = $1 AND turma_id = $2
+		)`
+	parametrosDuplicidade := []any{matricula.AlunoID, matricula.TurmaID}
+	if ignorarMatriculaID != uuid.Nil {
+		consultaDuplicidade = `
+			SELECT EXISTS (
+				SELECT 1 FROM matricula
+				WHERE aluno_id = $1 AND turma_id = $2 AND id <> $3
+			)`
+		parametrosDuplicidade = append(parametrosDuplicidade, ignorarMatriculaID)
+	}
+	if err := tx.GetContext(ctx, &matriculaDuplicada, consultaDuplicidade, parametrosDuplicidade...); err != nil {
+		return fmt.Errorf("falha ao verificar matrícula existente: %w", err)
+	}
+	if matriculaDuplicada {
+		return fmt.Errorf("aluno %s já está vinculado à turma %s: %w",
+			matricula.AlunoID, matricula.TurmaID, domain.ErrMatriculaDuplicada)
+	}
+
+	var numeroDuplicado bool
+	consultaNumero := `
+		SELECT EXISTS (
+			SELECT 1 FROM matricula WHERE turma_id = $1 AND numero = $2
+		)`
+	parametrosNumero := []any{matricula.TurmaID, matricula.Numero}
+	if ignorarMatriculaID != uuid.Nil {
+		consultaNumero = `
+			SELECT EXISTS (
+				SELECT 1 FROM matricula
+				WHERE turma_id = $1 AND numero = $2 AND id <> $3
+			)`
+		parametrosNumero = append(parametrosNumero, ignorarMatriculaID)
+	}
+	if err := tx.GetContext(ctx, &numeroDuplicado, consultaNumero, parametrosNumero...); err != nil {
+		return fmt.Errorf("falha ao verificar número de matrícula existente: %w", err)
+	}
+	if numeroDuplicado {
+		return fmt.Errorf("número %q já está em uso na turma %s: %w",
+			matricula.Numero, matricula.TurmaID, domain.ErrNumeroMatriculaDuplicado)
+	}
+	return nil
+}
+
+func classificarErroUnicidadeMatricula(err error) error {
+	var erroPostgres *pq.Error
+	if !errors.As(err, &erroPostgres) || erroPostgres.Code != "23505" {
+		return err
+	}
+	switch erroPostgres.Constraint {
+	case "matricula_aluno_id_turma_id_key":
+		return domain.ErrMatriculaDuplicada
+	case "matricula_turma_id_numero_key":
+		return domain.ErrNumeroMatriculaDuplicado
+	default:
+		return err
+	}
+}
+
 func AtualizarMatricula(matricula model.Matricula) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
+		if matricula.ID == uuid.Nil {
+			return errors.New("identificador da matrícula é obrigatório")
+		}
 		if err := domain.ValidarMatricula(matricula); err != nil {
 			return fmt.Errorf("matrícula inválida: %w", err)
+		}
+		var statusAtual model.StatusMatricula
+		if err := tx.GetContext(ctx, &statusAtual,
+			"SELECT status FROM matricula WHERE id = $1 FOR UPDATE", matricula.ID,
+		); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("matrícula %s: %w", matricula.ID, sql.ErrNoRows)
+			}
+			return fmt.Errorf("falha ao consultar matrícula %s para atualização: %w", matricula.ID, err)
+		}
+		if statusAtual != matricula.Status {
+			return fmt.Errorf("o status da matrícula deve ser alterado por uma transição: %w",
+				domain.ErrTransicaoMatriculaInvalida)
+		}
+		if statusAtual == model.StatusMatriculaAtiva {
+			if err := validarElegibilidadeMatricula(ctx, tx, matricula, matricula.ID); err != nil {
+				return err
+			}
 		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE matricula
@@ -391,49 +634,85 @@ func AtualizarMatricula(matricula model.Matricula) plataforma.Handler {
 			matricula.DataMatricula, matricula.DataConclusao, matricula.Status,
 			matricula.Observacao,
 		)
+		if erroClassificado := classificarErroUnicidadeMatricula(err); erroClassificado != err {
+			return fmt.Errorf("falha ao atualizar matrícula: %w", erroClassificado)
+		}
 		return verificarLinhasAfetadasTx(result, err, "matrícula")
 	}
 }
 
 func CancelarMatricula(id uuid.UUID) plataforma.Handler {
+	return AlterarStatusMatricula(id, model.StatusMatriculaCancelada)
+}
+
+func TrancarMatricula(id uuid.UUID) plataforma.Handler {
+	return AlterarStatusMatricula(id, model.StatusMatriculaTrancada)
+}
+
+func ConcluirMatricula(id uuid.UUID) plataforma.Handler {
+	return AlterarStatusMatricula(id, model.StatusMatriculaConcluida)
+}
+
+func AlterarStatusMatricula(id uuid.UUID, novoStatus model.StatusMatricula) plataforma.Handler {
 	return func(tx *sqlx.Tx, ctx context.Context) error {
-		result, err := tx.ExecContext(ctx, `
-			UPDATE matricula
-			SET status = $2, atualizado_em = CURRENT_TIMESTAMP
-			WHERE id = $1`,
-			id, model.StatusMatriculaCancelada,
+		if id == uuid.Nil {
+			return errors.New("identificador da matrícula é obrigatório")
+		}
+		var matricula model.Matricula
+		var dataFutura bool
+		if err := tx.GetContext(ctx, &matricula, `
+			SELECT id, aluno_id, turma_id, numero, status
+			FROM matricula WHERE id = $1 FOR UPDATE`, id,
+		); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("matrícula %s: %w", id, sql.ErrNoRows)
+			}
+			return fmt.Errorf("falha ao consultar matrícula %s para alteração de status: %w", id, err)
+		}
+		if err := tx.GetContext(ctx, &dataFutura, `
+			SELECT data_matricula > CURRENT_DATE
+			FROM matricula WHERE id = $1`, id,
+		); err != nil {
+			return fmt.Errorf("falha ao verificar data da matrícula %s: %w", id, err)
+		}
+		if novoStatus == model.StatusMatriculaConcluida && dataFutura {
+			return fmt.Errorf("matrícula %s: %w", id, domain.ErrMatriculaDataFutura)
+		}
+		if err := domain.TransicionarMatricula(matricula.Status, novoStatus); err != nil {
+			if novoStatus == model.StatusMatriculaAtiva {
+				return fmt.Errorf("falha ao ativar matrícula %s: %w", id, domain.ErrMatriculaNaoAtivavel)
+			}
+			return fmt.Errorf("não foi possível alterar status da matrícula %s: %w", id, err)
+		}
+		if novoStatus == model.StatusMatriculaAtiva {
+			if err := validarElegibilidadeMatricula(ctx, tx, matricula, id); err != nil {
+				return err
+			}
+		}
+		var (
+			result sql.Result
+			err    error
 		)
+		if novoStatus == model.StatusMatriculaConcluida {
+			result, err = tx.ExecContext(ctx, `
+				UPDATE matricula
+				SET status = $2, data_conclusao = COALESCE(data_conclusao, CURRENT_DATE),
+					atualizado_em = CURRENT_TIMESTAMP
+				WHERE id = $1`,
+				id, novoStatus,
+			)
+		} else {
+			result, err = tx.ExecContext(ctx, `
+				UPDATE matricula
+				SET status = $2, atualizado_em = CURRENT_TIMESTAMP
+				WHERE id = $1`,
+				id, novoStatus,
+			)
+		}
 		return verificarLinhasAfetadasTx(result, err, "matrícula")
 	}
 }
 
 func AtivarMatricula(id uuid.UUID) plataforma.Handler {
-	return func(tx *sqlx.Tx, ctx context.Context) error {
-		if id == uuid.Nil {
-			return errors.New("identificador da matrícula é obrigatório")
-		}
-
-		var statusAtual model.StatusMatricula
-		if err := tx.GetContext(ctx, &statusAtual,
-			"SELECT status FROM matricula WHERE id = $1 FOR UPDATE", id,
-		); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("matrícula %s: %w", id, sql.ErrNoRows)
-			}
-			return fmt.Errorf("falha ao consultar matrícula %s para ativação: %w", id, err)
-		}
-
-		novoStatus, err := domain.AtivarMatricula(statusAtual)
-		if err != nil {
-			return fmt.Errorf("falha ao ativar matrícula %s: %w", id, err)
-		}
-
-		result, err := tx.ExecContext(ctx, `
-			UPDATE matricula
-			SET status = $2, atualizado_em = CURRENT_TIMESTAMP
-			WHERE id = $1`,
-			id, novoStatus,
-		)
-		return verificarLinhasAfetadasTx(result, err, "matrícula")
-	}
+	return AlterarStatusMatricula(id, model.StatusMatriculaAtiva)
 }

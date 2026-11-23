@@ -1,0 +1,43 @@
+{{define "matricula_detalhe.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matrícula {{.Matricula.Numero}} | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Matrícula {{.Matricula.Numero}}</h1>
+    <dl>
+      <dt>Aluno</dt><dd><a href="/alunos/{{.Matricula.AlunoID}}">{{.Matricula.AlunoNome}}</a></dd>
+      <dt>Turma</dt><dd>{{.Matricula.TurmaNome}}</dd>
+      <dt>Data da matrícula</dt><dd>{{.Matricula.DataMatricula.Format "02/01/2006"}}</dd>
+      <dt>Data de conclusão</dt>
+      <dd>{{if .Matricula.DataConclusao}}{{.Matricula.DataConclusao.Format "02/01/2006"}}{{else}}—{{end}}</dd>
+      <dt>Status</dt><dd>{{.Matricula.Status}}</dd>
+      <dt>Observação</dt><dd>{{.Matricula.Observacao}}</dd>
+    </dl>
+    <p><a href="/matriculas/{{.Matricula.ID}}/editar">Editar dados</a></p>
+    {{if eq .Matricula.Status "ATIVA"}}
+    <form method="post" action="/matriculas/{{.Matricula.ID}}/trancar">
+      <button type="submit">Trancar matrícula</button>
+    </form>
+    <form method="post" action="/matriculas/{{.Matricula.ID}}/concluir">
+      <button type="submit">Concluir matrícula</button>
+    </form>
+    <form method="post" action="/matriculas/{{.Matricula.ID}}/cancelar">
+      <button type="submit">Cancelar matrícula</button>
+    </form>
+    {{else if or (eq .Matricula.Status "CANCELADA") (eq .Matricula.Status "TRANCADA")}}
+    <form method="post" action="/matriculas/{{.Matricula.ID}}/ativar">
+      <button type="submit">Reativar matrícula</button>
+    </form>
+    {{end}}
+    <p><a href="/alunos/{{.Matricula.AlunoID}}/matriculas">Histórico do aluno</a></p>
+    <p><a href="/matriculas">Voltar às matrículas</a></p>
+  </main>
+</body>
+</html>
+{{end}}

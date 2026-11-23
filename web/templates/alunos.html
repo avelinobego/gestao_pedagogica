@@ -1,0 +1,43 @@
+{{define "alunos.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alunos | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Alunos</h1>
+    <p><a href="/alunos/novo">Novo aluno</a></p>
+    {{if .Alunos}}
+    <table>
+      <thead><tr><th>Nome</th><th>CPF</th><th>Cidade/UF</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody>
+        {{range .Alunos}}
+        <tr>
+          <td>{{.Nome}}</td>
+          <td>{{.CPF}}</td>
+          <td>{{.Cidade}}{{if .UF}}/{{.UF}}{{end}}</td>
+          <td>{{.Status}}</td>
+          <td>
+            <a href="/alunos/{{.ID}}">Detalhes</a>
+            <a href="/alunos/{{.ID}}/editar">Editar</a>
+            {{if eq .Status "ATIVO"}}
+            <form method="post" action="/alunos/{{.ID}}/inativar">
+              <button type="submit">Inativar</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhum aluno cadastrado.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

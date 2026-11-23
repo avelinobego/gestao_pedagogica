@@ -1,0 +1,70 @@
+{{define "aluno_detalhe.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Aluno.Nome}} | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>{{.Aluno.Nome}}</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <dl>
+      <dt>Nome social</dt><dd>{{.Aluno.NomeSocial}}</dd>
+      <dt>CPF</dt><dd>{{.Aluno.CPF}}</dd>
+      <dt>Data de nascimento</dt><dd>{{.Aluno.DataNascimento.Format "02/01/2006"}}</dd>
+      <dt>E-mail</dt><dd>{{.Aluno.Email}}</dd>
+      <dt>Telefone</dt><dd>{{.Aluno.Telefone}}</dd>
+      <dt>Endereço</dt><dd>{{.Aluno.Endereco}}, {{.Aluno.Cidade}}/{{.Aluno.UF}}</dd>
+      <dt>Status</dt><dd>{{.Aluno.Status}}</dd>
+    </dl>
+    <p><a href="/alunos/{{.Aluno.ID}}/editar">Editar aluno</a></p>
+    <p><a href="/alunos/{{.Aluno.ID}}/matriculas">Histórico de matrículas</a></p>
+    <h2>Responsáveis vinculados</h2>
+    {{if .Vinculos}}
+    {{range .Vinculos}}
+    <section>
+      <h3>{{.Nome}}</h3>
+      <form method="post" action="/alunos/{{.Vinculo.AlunoID}}/responsaveis/{{.Vinculo.ResponsavelID}}">
+        <label>Parentesco <input name="parentesco" maxlength="50" required value="{{.Vinculo.Parentesco}}"></label>
+        <label>Principal
+          <select name="principal">
+            <option value="false" {{if not .Vinculo.Principal}}selected{{end}}>Não</option>
+            <option value="true" {{if .Vinculo.Principal}}selected{{end}}>Sim</option>
+          </select>
+        </label>
+        <button type="submit">Atualizar vínculo</button>
+      </form>
+      <form method="post" action="/alunos/{{.Vinculo.AlunoID}}/responsaveis/{{.Vinculo.ResponsavelID}}/excluir">
+        <button type="submit">Remover vínculo</button>
+      </form>
+    </section>
+    {{end}}
+    {{else}}
+    <p>Este aluno ainda não tem responsáveis vinculados.</p>
+    {{end}}
+    <h2>Vincular responsável existente</h2>
+    <form method="post" action="/alunos/{{.Aluno.ID}}/responsaveis">
+      <label for="responsavel_id">Responsável</label>
+      <select id="responsavel_id" name="responsavel_id" required>
+        <option value="">Selecione</option>
+        {{range .Responsaveis}}
+        <option value="{{.ID}}" {{if eq $.ResponsavelID (printf "%v" .ID)}}selected{{end}}>{{.Nome}}</option>
+        {{end}}
+      </select>
+      <label for="parentesco">Parentesco</label>
+      <input id="parentesco" name="parentesco" maxlength="50" required value="{{.Parentesco}}">
+      <label for="principal">Principal</label>
+      <select id="principal" name="principal">
+        <option value="false" {{if not .ResponsavelPrincipal}}selected{{end}}>Não</option>
+        <option value="true" {{if .ResponsavelPrincipal}}selected{{end}}>Sim</option>
+      </select>
+      <button type="submit">Vincular</button>
+    </form>
+    <p><a href="/alunos">Voltar aos alunos</a></p>
+  </main>
+</body>
+</html>
+{{end}}

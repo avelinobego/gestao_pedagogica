@@ -1,0 +1,37 @@
+{{define "responsaveis.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Responsáveis | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Responsáveis</h1>
+    <p><a href="/responsaveis/novo">Novo responsável</a></p>
+    {{if .Responsaveis}}
+    <table>
+      <thead><tr><th>Nome</th><th>CPF</th><th>Contato</th><th>Ações</th></tr></thead>
+      <tbody>
+        {{range .Responsaveis}}
+        <tr>
+          <td>{{.Nome}}</td><td>{{.CPF}}</td><td>{{.Email}} {{.Telefone}}</td>
+          <td>
+            <a href="/responsaveis/{{.ID}}/editar">Editar</a>
+            <form method="post" action="/responsaveis/{{.ID}}/excluir">
+              <button type="submit">Excluir</button>
+            </form>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhum responsável cadastrado.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

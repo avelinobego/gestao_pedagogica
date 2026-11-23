@@ -21,7 +21,7 @@
       <tbody>
         {{range .Matriculas}}
         <tr>
-          <td>{{.Numero}}</td>
+          <td><a href="/matriculas/{{.ID}}">{{.Numero}}</a></td>
           <td>{{.AlunoNome}}</td>
           <td>{{.TurmaNome}}</td>
           <td>{{.DataMatricula.Format "02/01/2006"}}</td>

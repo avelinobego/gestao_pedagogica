@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -181,6 +182,72 @@ func TestAtivarMatricula(t *testing.T) {
 			}
 			if status != teste.esperado {
 				t.Errorf("status = %q; esperado %q", status, teste.esperado)
+			}
+		})
+	}
+}
+
+func TestValidarElegibilidadeMatricula(t *testing.T) {
+	instituicaoID := uuid.New()
+	aluno := model.Aluno{
+		ID:            uuid.New(),
+		InstituicaoID: instituicaoID,
+		Status:        model.StatusAlunoAtivo,
+	}
+	turma := model.Turma{
+		ID:            uuid.New(),
+		InstituicaoID: instituicaoID,
+		Status:        model.StatusTurmaAtiva,
+	}
+
+	testes := []struct {
+		nome      string
+		modificar func(*model.Aluno, *model.Turma)
+		erro      error
+	}{
+		{
+			nome: "aluno e turma elegíveis",
+		},
+		{
+			nome: "aluno inativo",
+			modificar: func(aluno *model.Aluno, _ *model.Turma) {
+				aluno.Status = model.StatusAlunoInativo
+			},
+			erro: ErrAlunoMatriculaInativo,
+		},
+		{
+			nome: "turma encerrada",
+			modificar: func(_ *model.Aluno, turma *model.Turma) {
+				turma.Status = model.StatusTurmaEncerrada
+			},
+			erro: ErrTurmaMatriculaInativa,
+		},
+		{
+			nome: "turma planejada",
+			modificar: func(_ *model.Aluno, turma *model.Turma) {
+				turma.Status = model.StatusTurmaPlanejada
+			},
+			erro: ErrTurmaMatriculaInativa,
+		},
+		{
+			nome: "instituições diferentes",
+			modificar: func(aluno *model.Aluno, _ *model.Turma) {
+				aluno.InstituicaoID = uuid.New()
+			},
+			erro: ErrInstituicaoMatriculaIncompativel,
+		},
+	}
+
+	for _, teste := range testes {
+		t.Run(teste.nome, func(t *testing.T) {
+			alunoTeste, turmaTeste := aluno, turma
+			if teste.modificar != nil {
+				teste.modificar(&alunoTeste, &turmaTeste)
+			}
+
+			err := ValidarElegibilidadeMatricula(alunoTeste, turmaTeste)
+			if !errors.Is(err, teste.erro) {
+				t.Fatalf("ValidarElegibilidadeMatricula() error = %v; esperado %v", err, teste.erro)
 			}
 		})
 	}

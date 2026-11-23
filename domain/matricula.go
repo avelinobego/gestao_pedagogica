@@ -10,7 +10,15 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrMatriculaNaoAtivavel = errors.New("somente matrículas canceladas ou trancadas podem ser ativadas")
+var (
+	ErrMatriculaNaoAtivavel             = errors.New("somente matrículas canceladas ou trancadas podem ser ativadas")
+	ErrAlunoMatriculaInativo            = errors.New("somente alunos ativos podem ser matriculados")
+	ErrTurmaMatriculaInativa            = errors.New("somente turmas ativas podem receber matrículas")
+	ErrInstituicaoMatriculaIncompativel = errors.New("aluno e turma devem pertencer à mesma instituição")
+	ErrMatriculaDuplicada               = errors.New("aluno já possui matrícula nesta turma")
+	ErrNumeroMatriculaDuplicado         = errors.New("já existe matrícula com este número nesta turma")
+	ErrMatriculaDataFutura              = errors.New("matrícula com data futura não pode ser concluída")
+)
 
 func ValidarMatricula(matricula model.Matricula) error {
 	if matricula.AlunoID == uuid.Nil {
@@ -39,12 +47,23 @@ func ValidarMatricula(matricula model.Matricula) error {
 }
 
 func AtivarMatricula(statusAtual model.StatusMatricula) (model.StatusMatricula, error) {
-	switch statusAtual {
-	case model.StatusMatriculaCancelada, model.StatusMatriculaTrancada:
-		return model.StatusMatriculaAtiva, nil
-	default:
+	if err := TransicionarMatricula(statusAtual, model.StatusMatriculaAtiva); err != nil {
 		return "", ErrMatriculaNaoAtivavel
 	}
+	return model.StatusMatriculaAtiva, nil
+}
+
+func ValidarElegibilidadeMatricula(aluno model.Aluno, turma model.Turma) error {
+	if aluno.Status != model.StatusAlunoAtivo {
+		return ErrAlunoMatriculaInativo
+	}
+	if turma.Status != model.StatusTurmaAtiva {
+		return ErrTurmaMatriculaInativa
+	}
+	if aluno.InstituicaoID != turma.InstituicaoID {
+		return ErrInstituicaoMatriculaIncompativel
+	}
+	return nil
 }
 
 func statusMatriculaValido(status model.StatusMatricula) bool {

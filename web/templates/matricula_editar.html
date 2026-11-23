@@ -1,0 +1,28 @@
+{{define "matricula_editar.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editar matrícula | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Editar matrícula {{.Matricula.Numero}}</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <p>Aluno: {{.Matricula.AlunoNome}}; turma: {{.Matricula.TurmaNome}}.</p>
+    <form method="post" action="/matriculas/{{.Matricula.ID}}">
+      <label for="numero">Número</label>
+      <input id="numero" name="numero" maxlength="30" required value="{{.Values.Numero}}">
+      <label for="data_matricula">Data da matrícula</label>
+      <input id="data_matricula" name="data_matricula" type="date" required value="{{.Values.DataMatricula}}">
+      <label for="observacao">Observação</label>
+      <textarea id="observacao" name="observacao">{{.Values.Observacao}}</textarea>
+      <button type="submit">Salvar alterações</button>
+    </form>
+    <p><a href="/matriculas/{{.Matricula.ID}}">Voltar aos detalhes</a></p>
+  </main>
+</body>
+</html>
+{{end}}

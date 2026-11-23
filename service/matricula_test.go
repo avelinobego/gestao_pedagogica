@@ -18,7 +18,12 @@ var instituicaoTesteID = uuid.MustParse("90000000-0000-0000-0000-000000000001")
 var turmaTesteID = uuid.MustParse("30000000-0000-0000-0000-000000000001")
 
 func cpfTeste() string {
-	return strings.ReplaceAll(uuid.NewString(), "-", "")[:11]
+	id := uuid.New()
+	var cpf strings.Builder
+	for _, byte := range id[:11] {
+		cpf.WriteByte('0' + byte%10)
+	}
+	return cpf.String()
 }
 
 func numeroMatriculaTeste() string {
@@ -486,5 +491,364 @@ func TestAtivarMatriculaInexistenteRetornaNoRows(t *testing.T) {
 	err := plataforma.Executar(ctx, AtivarMatricula(uuid.New()))
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("AtivarMatricula() error = %v; expected sql.ErrNoRows", err)
+	}
+}
+
+func TestInativarAlunoComMatriculaAtivaRetornaConflito(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+
+	err := plataforma.Executar(ctx, InativarAluno(aluno.ID))
+	if !errors.Is(err, domain.ErrAlunoComMatriculasAtivas) {
+		t.Fatalf("InativarAluno() error = %v; esperado ErrAlunoComMatriculasAtivas", err)
+	}
+	retrieved, err := BuscarAluno(ctx, aluno.ID)
+	if err != nil {
+		t.Fatalf("BuscarAluno() retornou erro: %v", err)
+	}
+	if retrieved.Status != model.StatusAlunoAtivo {
+		t.Fatalf("status = %q; esperado %q", retrieved.Status, model.StatusAlunoAtivo)
+	}
+}
+
+func TestReativarMatriculaRevalidaElegibilidadeDoAluno(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, CancelarMatricula(matricula.ID)); err != nil {
+		t.Fatalf("CancelarMatricula() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, InativarAluno(aluno.ID)); err != nil {
+		t.Fatalf("InativarAluno() após cancelamento retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, AtivarMatricula(matricula.ID)); !errors.Is(err, domain.ErrAlunoMatriculaInativo) {
+		t.Fatalf("AtivarMatricula() error = %v; esperado ErrAlunoMatriculaInativo", err)
+	}
+}
+
+func TestAtualizarInstituicaoAlunoPreservaVinculoDeMatriculaAtiva(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	instituicao := &model.InstituicaoEnsino{
+		ID: uuid.New(), Nome: "Instituição alternativa " + uuid.NewString()[:8],
+	}
+	cleanupRegistro(t, "instituicao_ensino", instituicao.ID)
+	if err := plataforma.Executar(ctx, CriarInstituicaoEnsino(instituicao)); err != nil {
+		t.Fatalf("CriarInstituicaoEnsino() retornou erro: %v", err)
+	}
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+
+	aluno.InstituicaoID = instituicao.ID
+	if err := plataforma.Executar(ctx, AtualizarAluno(*aluno)); !errors.Is(err, domain.ErrInstituicaoMatriculaIncompativel) {
+		t.Fatalf("AtualizarAluno() error = %v; esperado ErrInstituicaoMatriculaIncompativel", err)
+	}
+	retrieved, err := BuscarAluno(ctx, aluno.ID)
+	if err != nil {
+		t.Fatalf("BuscarAluno() retornou erro: %v", err)
+	}
+	if retrieved.InstituicaoID != instituicaoTesteID {
+		t.Fatalf("instituição do aluno foi alterada indevidamente: %s", retrieved.InstituicaoID)
+	}
+}
+
+func TestTransicoesDeStatusMatriculaPersistemEstado(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, TrancarMatricula(matricula.ID)); err != nil {
+		t.Fatalf("TrancarMatricula() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, AtivarMatricula(matricula.ID)); err != nil {
+		t.Fatalf("AtivarMatricula() após trancamento retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, ConcluirMatricula(matricula.ID)); err != nil {
+		t.Fatalf("ConcluirMatricula() retornou erro: %v", err)
+	}
+	retrieved, err := BuscarMatricula(ctx, matricula.ID)
+	if err != nil {
+		t.Fatalf("BuscarMatricula() retornou erro: %v", err)
+	}
+	if retrieved.Status != model.StatusMatriculaConcluida {
+		t.Fatalf("status = %q; esperado %q", retrieved.Status, model.StatusMatriculaConcluida)
+	}
+	if retrieved.DataConclusao == nil {
+		t.Fatal("data_conclusao deve ser preenchida ao concluir a matrícula")
+	}
+	if err := plataforma.Executar(ctx, CancelarMatricula(matricula.ID)); !errors.Is(err, domain.ErrTransicaoMatriculaInvalida) {
+		t.Fatalf("CancelarMatricula() após conclusão error = %v; esperado ErrTransicaoMatriculaInvalida", err)
+	}
+}
+
+func TestConcluirMatriculaComDataFuturaRetornaErroDeDominio(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	matricula.DataMatricula = time.Now().UTC().AddDate(0, 0, 2)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, ConcluirMatricula(matricula.ID)); !errors.Is(err, domain.ErrMatriculaDataFutura) {
+		t.Fatalf("ConcluirMatricula() error = %v; esperado ErrMatriculaDataFutura", err)
+	}
+}
+
+func TestAtualizarMatriculaNaoAlteraStatusEPermiteEditarDados(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+	cleanupRegistro(t, "matricula", matricula.ID)
+	if err := plataforma.Executar(ctx, CriarMatricula(&matricula)); err != nil {
+		t.Fatalf("CriarMatricula() retornou erro: %v", err)
+	}
+
+	matricula.Numero = numeroMatriculaTeste()
+	matricula.Observacao = "Atualização de dados"
+	if err := plataforma.Executar(ctx, AtualizarMatricula(matricula)); err != nil {
+		t.Fatalf("AtualizarMatricula() retornou erro: %v", err)
+	}
+	matricula.Status = model.StatusMatriculaCancelada
+	if err := plataforma.Executar(ctx, AtualizarMatricula(matricula)); !errors.Is(err, domain.ErrTransicaoMatriculaInvalida) {
+		t.Fatalf("AtualizarMatricula() com status alterado error = %v; esperado ErrTransicaoMatriculaInvalida", err)
+	}
+	retrieved, err := BuscarMatricula(ctx, matricula.ID)
+	if err != nil {
+		t.Fatalf("BuscarMatricula() retornou erro: %v", err)
+	}
+	if retrieved.Status != model.StatusMatriculaAtiva || retrieved.Observacao != "Atualização de dados" {
+		t.Fatalf("matrícula persistida inesperada: %+v", retrieved)
+	}
+}
+
+func TestVinculoResponsavelBloqueiaExclusaoAteDesvincular(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+	responsavel := &model.Responsavel{
+		ID: uuid.New(), Nome: "Responsável vínculo " + uuid.NewString()[:8],
+		CPF: cpfTeste(), Email: "responsavel-" + uuid.NewString()[:8] + "@example.com",
+	}
+	cleanupRegistro(t, "responsavel", responsavel.ID)
+	if err := plataforma.Executar(ctx, CriarResponsavel(responsavel)); err != nil {
+		t.Fatalf("CriarResponsavel() retornou erro: %v", err)
+	}
+	vinculo := model.AlunoResponsavel{
+		AlunoID: aluno.ID, ResponsavelID: responsavel.ID, Parentesco: "MÃE", Principal: true,
+	}
+	if err := plataforma.Executar(ctx, CriarVinculoAlunoResponsavel(vinculo)); err != nil {
+		t.Fatalf("CriarVinculoAlunoResponsavel() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, ExcluirResponsavel(responsavel.ID)); !errors.Is(err, domain.ErrResponsavelComVinculos) {
+		t.Fatalf("ExcluirResponsavel() error = %v; esperado ErrResponsavelComVinculos", err)
+	}
+	vinculo.Parentesco = "MÃE"
+	vinculo.Principal = false
+	if err := plataforma.Executar(ctx, AtualizarVinculoAlunoResponsavel(vinculo)); err != nil {
+		t.Fatalf("AtualizarVinculoAlunoResponsavel() retornou erro: %v", err)
+	}
+	vinculos, err := ListarVinculosPorAluno(ctx, aluno.ID)
+	if err != nil || len(vinculos) != 1 || vinculos[0].Principal {
+		t.Fatalf("ListarVinculosPorAluno() = %+v, %v", vinculos, err)
+	}
+	if err := plataforma.Executar(ctx, ExcluirVinculoAlunoResponsavel(aluno.ID, responsavel.ID)); err != nil {
+		t.Fatalf("ExcluirVinculoAlunoResponsavel() retornou erro: %v", err)
+	}
+	if err := plataforma.Executar(ctx, ExcluirResponsavel(responsavel.ID)); err != nil {
+		t.Fatalf("ExcluirResponsavel() após remover vínculo retornou erro: %v", err)
+	}
+}
+
+func TestCriarMatriculaValidaElegibilidadeEDuplicidade(t *testing.T) {
+	requireDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	t.Run("listas somente elegíveis", func(t *testing.T) {
+		alunoAtivo := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+		alunoInativo := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoInativo)
+		turmaPlanejada := criarTurmaMatriculaTeste(t, model.StatusTurmaPlanejada)
+
+		alunos, err := ListarAlunosElegiveisMatricula(ctx)
+		if err != nil {
+			t.Fatalf("ListarAlunosElegiveisMatricula() retornou erro: %v", err)
+		}
+		var encontrouAlunoAtivo, encontrouAlunoInativo bool
+		for _, aluno := range alunos {
+			if aluno.Status != model.StatusAlunoAtivo {
+				t.Errorf("lista de alunos elegíveis incluiu status %q", aluno.Status)
+			}
+			encontrouAlunoAtivo = encontrouAlunoAtivo || aluno.ID == alunoAtivo.ID
+			encontrouAlunoInativo = encontrouAlunoInativo || aluno.ID == alunoInativo.ID
+		}
+		if !encontrouAlunoAtivo || encontrouAlunoInativo {
+			t.Errorf("presença do aluno ativo = %t; presença do inativo = %t",
+				encontrouAlunoAtivo, encontrouAlunoInativo)
+		}
+
+		turmas, err := ListarTurmasElegiveisMatricula(ctx)
+		if err != nil {
+			t.Fatalf("ListarTurmasElegiveisMatricula() retornou erro: %v", err)
+		}
+		var encontrouTurmaAtiva, encontrouTurmaPlanejada bool
+		for _, turma := range turmas {
+			if turma.Status != model.StatusTurmaAtiva {
+				t.Errorf("lista de turmas elegíveis incluiu status %q", turma.Status)
+			}
+			encontrouTurmaAtiva = encontrouTurmaAtiva || turma.ID == turmaTesteID
+			encontrouTurmaPlanejada = encontrouTurmaPlanejada || turma.ID == turmaPlanejada.ID
+		}
+		if !encontrouTurmaAtiva || encontrouTurmaPlanejada {
+			t.Errorf("presença da turma ativa = %t; presença da planejada = %t",
+				encontrouTurmaAtiva, encontrouTurmaPlanejada)
+		}
+	})
+
+	t.Run("aluno inativo", func(t *testing.T) {
+		aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoInativo)
+		matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+		err := plataforma.Executar(ctx, CriarMatricula(&matricula))
+		if !errors.Is(err, domain.ErrAlunoMatriculaInativo) {
+			t.Fatalf("CriarMatricula() error = %v; esperado ErrAlunoMatriculaInativo", err)
+		}
+	})
+
+	t.Run("turma encerrada", func(t *testing.T) {
+		aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+		turma := criarTurmaMatriculaTeste(t, model.StatusTurmaEncerrada)
+		matricula := novaMatriculaTeste(aluno.ID, turma.ID)
+		err := plataforma.Executar(ctx, CriarMatricula(&matricula))
+		if !errors.Is(err, domain.ErrTurmaMatriculaInativa) {
+			t.Fatalf("CriarMatricula() error = %v; esperado ErrTurmaMatriculaInativa", err)
+		}
+	})
+
+	t.Run("instituições diferentes", func(t *testing.T) {
+		instituicao := &model.InstituicaoEnsino{
+			ID: uuid.New(), Nome: "Instituição matrícula " + uuid.NewString()[:8], Ativa: true,
+		}
+		cleanupRegistro(t, "instituicao_ensino", instituicao.ID)
+		if err := plataforma.Executar(ctx, CriarInstituicaoEnsino(instituicao)); err != nil {
+			t.Fatalf("CriarInstituicaoEnsino() retornou erro: %v", err)
+		}
+		aluno := criarAlunoMatriculaTeste(t, instituicao.ID, model.StatusAlunoAtivo)
+		matricula := novaMatriculaTeste(aluno.ID, turmaTesteID)
+		err := plataforma.Executar(ctx, CriarMatricula(&matricula))
+		if !errors.Is(err, domain.ErrInstituicaoMatriculaIncompativel) {
+			t.Fatalf("CriarMatricula() error = %v; esperado ErrInstituicaoMatriculaIncompativel", err)
+		}
+	})
+
+	t.Run("aluno já matriculado na turma", func(t *testing.T) {
+		aluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+		primeira := novaMatriculaTeste(aluno.ID, turmaTesteID)
+		cleanupRegistro(t, "matricula", primeira.ID)
+		if err := plataforma.Executar(ctx, CriarMatricula(&primeira)); err != nil {
+			t.Fatalf("primeira matrícula: %v", err)
+		}
+		segunda := novaMatriculaTeste(aluno.ID, turmaTesteID)
+		err := plataforma.Executar(ctx, CriarMatricula(&segunda))
+		if !errors.Is(err, domain.ErrMatriculaDuplicada) {
+			t.Fatalf("CriarMatricula() error = %v; esperado ErrMatriculaDuplicada", err)
+		}
+	})
+
+	t.Run("número já usado na turma", func(t *testing.T) {
+		primeiroAluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+		segundaAluno := criarAlunoMatriculaTeste(t, instituicaoTesteID, model.StatusAlunoAtivo)
+		primeira := novaMatriculaTeste(primeiroAluno.ID, turmaTesteID)
+		cleanupRegistro(t, "matricula", primeira.ID)
+		if err := plataforma.Executar(ctx, CriarMatricula(&primeira)); err != nil {
+			t.Fatalf("primeira matrícula: %v", err)
+		}
+		segunda := novaMatriculaTeste(segundaAluno.ID, turmaTesteID)
+		segunda.Numero = primeira.Numero
+		err := plataforma.Executar(ctx, CriarMatricula(&segunda))
+		if !errors.Is(err, domain.ErrNumeroMatriculaDuplicado) {
+			t.Fatalf("CriarMatricula() error = %v; esperado ErrNumeroMatriculaDuplicado", err)
+		}
+	})
+}
+
+func criarAlunoMatriculaTeste(t *testing.T, instituicaoID uuid.UUID, status model.StatusAluno) *model.Aluno {
+	t.Helper()
+	aluno := &model.Aluno{
+		ID:             uuid.New(),
+		InstituicaoID:  instituicaoID,
+		Nome:           "Aluno matrícula " + uuid.NewString()[:8],
+		DataNascimento: time.Date(2012, time.April, 5, 0, 0, 0, 0, time.UTC),
+		Status:         status,
+	}
+	cleanupRegistro(t, "aluno", aluno.ID)
+	if err := plataforma.Executar(context.Background(), CriarAluno(aluno)); err != nil {
+		t.Fatalf("CriarAluno() retornou erro: %v", err)
+	}
+	return aluno
+}
+
+func criarTurmaMatriculaTeste(t *testing.T, status model.StatusTurma) *model.Turma {
+	t.Helper()
+	turma := &model.Turma{
+		ID:            uuid.New(),
+		InstituicaoID: instituicaoTesteID,
+		CursoID:       uuid.MustParse("91000000-0000-0000-0000-000000000001"),
+		EtapaID:       uuid.MustParse("92000000-0000-0000-0000-000000000001"),
+		Nome:          "Turma matrícula " + uuid.NewString()[:8],
+		Codigo:        uuid.NewString()[:8],
+		AnoLetivo:     2027,
+		Turno:         model.TurnoMatutino,
+		Status:        status,
+	}
+	cleanupRegistro(t, "turma", turma.ID)
+	if err := plataforma.Executar(context.Background(), CriarTurmaAcademica(turma)); err != nil {
+		t.Fatalf("CriarTurmaAcademica() retornou erro: %v", err)
+	}
+	return turma
+}
+
+func novaMatriculaTeste(alunoID, turmaID uuid.UUID) model.Matricula {
+	return model.Matricula{
+		ID:            uuid.New(),
+		AlunoID:       alunoID,
+		TurmaID:       turmaID,
+		Numero:        numeroMatriculaTeste(),
+		DataMatricula: time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC),
+		Status:        model.StatusMatriculaAtiva,
 	}
 }

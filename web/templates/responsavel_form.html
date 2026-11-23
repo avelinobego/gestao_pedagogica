@@ -1,0 +1,31 @@
+{{define "responsavel_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Responsável | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Responsável</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="post" action="{{if .Values.ID}}/responsaveis/{{.Values.ID}}{{else}}/responsaveis{{end}}">
+      <label for="nome">Nome</label>
+      <input id="nome" name="nome" maxlength="150" required value="{{.Values.Nome}}">
+      <label for="cpf">CPF (somente números)</label>
+      <input id="cpf" name="cpf" inputmode="numeric" maxlength="11" value="{{.Values.CPF}}">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" maxlength="150" value="{{.Values.Email}}">
+      <label for="telefone">Telefone</label>
+      <input id="telefone" name="telefone" maxlength="30" value="{{.Values.Telefone}}">
+      <label for="endereco">Endereço</label>
+      <input id="endereco" name="endereco" maxlength="255" value="{{.Values.Endereco}}">
+      <button type="submit">Salvar responsável</button>
+    </form>
+    <p><a href="/responsaveis">Voltar aos responsáveis</a></p>
+  </main>
+</body>
+</html>
+{{end}}

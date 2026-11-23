@@ -1,0 +1,48 @@
+{{define "aluno_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aluno | Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Aluno</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="post" action="{{if .Values.ID}}/alunos/{{.Values.ID}}{{else}}/alunos{{end}}">
+      <label for="instituicao_id">Instituição</label>
+      <select id="instituicao_id" name="instituicao_id" required>
+        <option value="">Selecione</option>
+        {{range .Instituicoes}}
+        <option value="{{.ID}}" {{if eq $.Values.InstituicaoID (printf "%v" .ID)}}selected{{end}}>{{.Nome}}</option>
+        {{end}}
+      </select>
+      <label for="nome">Nome</label>
+      <input id="nome" name="nome" maxlength="150" required value="{{.Values.Nome}}">
+      <label for="nome_social">Nome social</label>
+      <input id="nome_social" name="nome_social" maxlength="150" value="{{.Values.NomeSocial}}">
+      <label for="cpf">CPF (somente números)</label>
+      <input id="cpf" name="cpf" inputmode="numeric" maxlength="11" value="{{.Values.CPF}}">
+      <label for="rg">RG</label>
+      <input id="rg" name="rg" maxlength="30" value="{{.Values.RG}}">
+      <label for="data_nascimento">Data de nascimento</label>
+      <input id="data_nascimento" name="data_nascimento" type="date" required value="{{.Values.DataNascimento}}">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" maxlength="150" value="{{.Values.Email}}">
+      <label for="telefone">Telefone</label>
+      <input id="telefone" name="telefone" maxlength="30" value="{{.Values.Telefone}}">
+      <label for="endereco">Endereço</label>
+      <input id="endereco" name="endereco" maxlength="255" value="{{.Values.Endereco}}">
+      <label for="cidade">Cidade</label>
+      <input id="cidade" name="cidade" maxlength="100" value="{{.Values.Cidade}}">
+      <label for="uf">UF</label>
+      <input id="uf" name="uf" maxlength="2" value="{{.Values.UF}}">
+      <button type="submit">Salvar aluno</button>
+    </form>
+    <p><a href="/alunos">Voltar aos alunos</a></p>
+  </main>
+</body>
+</html>
+{{end}}
