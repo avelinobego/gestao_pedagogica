@@ -1,0 +1,64 @@
+{{define "recuperacao_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Registrar recuperação · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Registrar recuperação</h1>
+    <p>O lançamento usa a política ativa da instituição e do ano da turma. A nota deve estar entre 0,00 e 10,00.</p>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="get" action="/recuperacoes/nova">
+      <label for="turma_id_busca">Turma para carregar os alunos</label>
+      <select id="turma_id_busca" name="turma_id" required>
+        <option value="">Selecione</option>
+        {{range .Turmas}}
+        <option value="{{.ID}}" {{if eq .ID $.Nota.TurmaID}}selected{{end}}>{{.Nome}} ({{.AnoLetivo}}) — {{.InstituicaoNome}}</option>
+        {{end}}
+      </select>
+      <button type="submit">Carregar alunos</button>
+    </form>
+    <form method="post" action="/recuperacoes">
+      {{if .Nota.TurmaID}}
+        <input type="hidden" name="turma_id" value="{{.Nota.TurmaID}}">
+        {{if .Alunos}}
+        <label for="aluno_id">Aluno</label>
+        <select id="aluno_id" name="aluno_id" required>
+          <option value="">Selecione</option>
+          {{range .Alunos}}<option value="{{.ID}}">{{.Nome}}</option>{{end}}
+        </select>
+        {{else}}
+        <p>Não há alunos matriculados nesta turma.</p>
+        {{end}}
+      {{else}}
+      <p>Escolha uma turma no endereço da página para carregar os alunos antes de registrar a nota.</p>
+      {{end}}
+
+      <label for="disciplina_id">Disciplina</label>
+      <select id="disciplina_id" name="disciplina_id" required>
+        <option value="">Selecione</option>
+        {{range .Disciplinas}}<option value="{{.ID}}">{{.InstituicaoNome}} — {{.Nome}}</option>{{end}}
+      </select>
+
+      <label for="periodo_letivo_id">Período (deixe vazio para recuperação anual)</label>
+      <select id="periodo_letivo_id" name="periodo_letivo_id">
+        <option value="">Anual</option>
+        {{range .Periodos}}<option value="{{.ID}}">{{.AnoLetivo}} — {{.Nome}}</option>{{end}}
+      </select>
+
+      <label for="valor">Nota da recuperação</label>
+      <input id="valor" name="valor" type="number" min="0" max="10" step="0.01" required>
+
+      <label for="observacao">Observação (opcional)</label>
+      <textarea id="observacao" name="observacao" maxlength="2000">{{.Nota.Observacao}}</textarea>
+      <button type="submit" {{if not .Alunos}}disabled{{end}}>Registrar recuperação</button>
+      <a href="/politicas-avaliacao">Cancelar</a>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

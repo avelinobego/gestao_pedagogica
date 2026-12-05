@@ -1,0 +1,48 @@
+{{define "avaliacao_detalhe.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Avaliacao.Titulo}} · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <p><a href="/avaliacoes">Voltar às avaliações</a></p>
+    <h1>{{.Avaliacao.Titulo}}</h1>
+    <dl>
+      <dt>Turma</dt><dd>{{.Avaliacao.TurmaNome}}</dd>
+      <dt>Disciplina</dt><dd>{{.Avaliacao.DisciplinaNome}}</dd>
+      <dt>Período</dt><dd>{{.Avaliacao.PeriodoNome}}</dd>
+      <dt>Data de aplicação</dt><dd>{{.Avaliacao.DataAplicacao.Format "02/01/2006"}}</dd>
+      <dt>Tipo e peso</dt><dd>{{.Avaliacao.Tipo}} — {{.Avaliacao.Peso}}</dd>
+      <dt>Nota máxima</dt><dd>{{notaDecimal .Avaliacao.NotaMaxima}}</dd>
+      {{if .Avaliacao.Descricao}}<dt>Descrição</dt><dd>{{.Avaliacao.Descricao}}</dd>{{end}}
+    </dl>
+    <h2>Lançamento de notas</h2>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    {{if .Sucesso}}<p role="status">{{.Sucesso}}</p>{{end}}
+    {{if .Alunos}}
+    <form method="post" action="/avaliacoes/{{.Avaliacao.ID}}/notas">
+      <table>
+        <thead><tr><th>Aluno</th><th>Nota (0–{{notaDecimal .Avaliacao.NotaMaxima}})</th><th>Observação</th></tr></thead>
+        <tbody>
+        {{range .Alunos}}
+          <tr>
+            <td>{{.AlunoNome}}</td>
+            <td><input aria-label="Nota de {{.AlunoNome}}" name="nota_{{.AlunoID}}" type="number" min="0" max="{{notaInput $.Avaliacao.NotaMaxima}}" step="0.01" value="{{notaInputOpcional .Valor}}"></td>
+            <td><input aria-label="Observação de {{.AlunoNome}}" name="observacao_{{.AlunoID}}" maxlength="2000" value="{{.Observacao}}"></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      <button type="submit">Salvar notas preenchidas</button>
+    </form>
+    {{else}}
+    <p>Não há alunos matriculados nesta turma.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

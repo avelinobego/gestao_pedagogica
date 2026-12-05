@@ -1,0 +1,39 @@
+{{define "avaliacoes.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avaliações · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Avaliações</h1>
+    <p><a href="/avaliacoes/nova">Criar avaliação</a></p>
+    <p><a href="/periodos/novo">Cadastrar período letivo</a></p>
+    {{if .Avaliacoes}}
+    <table>
+      <thead>
+        <tr><th>Avaliação</th><th>Turma</th><th>Disciplina</th><th>Período</th><th>Data</th><th>Nota máxima</th></tr>
+      </thead>
+      <tbody>
+      {{range .Avaliacoes}}
+        <tr>
+          <td><a href="/avaliacoes/{{.ID}}">{{.Titulo}}</a></td>
+          <td>{{.TurmaNome}}</td>
+          <td>{{.DisciplinaNome}}</td>
+          <td>{{.PeriodoNome}}</td>
+          <td>{{.DataAplicacao.Format "02/01/2006"}}</td>
+          <td>{{notaDecimal .NotaMaxima}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhuma avaliação cadastrada.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

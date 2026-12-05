@@ -1,0 +1,57 @@
+{{define "avaliacao_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nova avaliação · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Criar avaliação</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    {{if not .Turmas}}<p>Não há turmas autorizadas para o seu perfil.</p>{{end}}
+    {{if not .Periodos}}<p>Cadastre um período letivo antes de criar avaliações.</p>{{end}}
+    <form method="post" action="/avaliacoes">
+      <label for="titulo">Título</label>
+      <input id="titulo" name="titulo" maxlength="255" value="{{.Values.Titulo}}" required>
+      <label for="descricao">Descrição</label>
+      <textarea id="descricao" name="descricao" maxlength="5000">{{.Values.Descricao}}</textarea>
+      <label for="turma_id">Turma</label>
+      <select id="turma_id" name="turma_id" required>
+        {{range .Turmas}}
+        <option value="{{.ID}}" {{if eq .ID $.Values.TurmaID}}selected{{end}}>{{.Nome}} ({{.AnoLetivo}}) — {{.InstituicaoNome}}</option>
+        {{end}}
+      </select>
+      <label for="disciplina_id">Disciplina</label>
+      <select id="disciplina_id" name="disciplina_id" required>
+        {{range .Disciplinas}}
+        <option value="{{.ID}}" {{if eq .ID $.Values.DisciplinaID}}selected{{end}}>{{.Nome}} — {{.InstituicaoNome}}</option>
+        {{end}}
+      </select>
+      <label for="periodo_letivo_id">Período letivo</label>
+      <select id="periodo_letivo_id" name="periodo_letivo_id" required>
+        {{range .Periodos}}
+        <option value="{{.ID}}" {{if eq .ID $.Values.PeriodoLetivoID}}selected{{end}}>{{.Nome}} ({{.AnoLetivo}})</option>
+        {{end}}
+      </select>
+      <label for="tipo">Tipo</label>
+      <select id="tipo" name="tipo" required>
+        <option value="PROVA">Prova</option>
+        <option value="TRABALHO">Trabalho</option>
+        <option value="ATIVIDADE">Atividade</option>
+        <option value="EXAME_FINAL">Exame final</option>
+      </select>
+      <label for="peso">Peso</label>
+      <input id="peso" name="peso" type="number" min="1" value="{{if .Values.Peso}}{{.Values.Peso}}{{else}}1{{end}}" required>
+      <label for="nota_maxima">Nota máxima (0 a 10)</label>
+      <input id="nota_maxima" name="nota_maxima" type="number" min="0.01" max="10" step="0.01" value="{{if .Values.NotaMaxima}}{{notaInput .Values.NotaMaxima}}{{else}}10.00{{end}}" required>
+      <label for="data_aplicacao">Data de aplicação</label>
+      <input id="data_aplicacao" name="data_aplicacao" type="date" value="{{if .Values.DataAplicacao.IsZero}}{{else}}{{.Values.DataAplicacao.Format "2006-01-02"}}{{end}}" required>
+      <button type="submit" {{if or (not .Turmas) (not .Periodos)}}disabled{{end}}>Criar avaliação</button>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

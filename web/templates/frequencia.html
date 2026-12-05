@@ -1,0 +1,53 @@
+{{define "frequencia.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frequência · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Frequência</h1>
+    <h2>Registrar chamada por aula</h2>
+    <form method="get" action="/frequencia/nova">
+      <label for="turma_id">Turma</label>
+      <select id="turma_id" name="turma_id" required>
+        {{range .Turmas}}<option value="{{.ID}}">{{.Nome}} ({{.AnoLetivo}})</option>{{end}}
+      </select>
+      <label for="periodo_letivo_id">Período letivo</label>
+      <select id="periodo_letivo_id" name="periodo_letivo_id" required>
+        {{range .Periodos}}<option value="{{.ID}}">{{.Nome}} ({{.AnoLetivo}})</option>{{end}}
+      </select>
+      <label for="data_aula">Data</label>
+      <input id="data_aula" name="data_aula" type="date" required>
+      <label for="numero_aula">Número da aula</label>
+      <input id="numero_aula" name="numero_aula" type="number" min="1" value="1" required>
+      <button type="submit">Carregar alunos</button>
+    </form>
+
+    <h2>Chamadas registradas</h2>
+    {{if .Resumos}}
+    <table>
+      <thead><tr><th>Data</th><th>Aula</th><th>Turma</th><th>Período</th><th>Alunos</th><th>Ausências</th></tr></thead>
+      <tbody>
+      {{range .Resumos}}
+        <tr>
+          <td>{{.DataAula.Format "02/01/2006"}}</td>
+          <td>{{.NumeroAula}}</td>
+          <td>{{.TurmaNome}}</td>
+          <td>{{.PeriodoNome}}</td>
+          <td>{{.TotalAlunos}}</td>
+          <td>{{.TotalAusencias}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhuma chamada registrada.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

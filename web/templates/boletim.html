@@ -1,0 +1,79 @@
+{{define "boletim.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boletim · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Boletim por turma</h1>
+    {{if .TurmaNome}}
+    <p>Turma: {{.TurmaNome}}</p>
+    {{if .Boletins}}
+      {{range .Boletins}}
+      <section aria-labelledby="aluno-{{.AlunoID}}">
+        <h2 id="aluno-{{.AlunoID}}">{{.AlunoNome}} — {{.AnoLetivo}}</h2>
+        <p>Situação geral: {{statusTexto .StatusGeral}}. {{if eq .StatusGeral "EM_ANDAMENTO"}}As regras de aprovação e recuperação precisam estar configuradas e o ano letivo fechado.{{end}}</p>
+        {{if .Disciplinas}}
+        <table>
+          <thead><tr><th>Disciplina</th><th>Período</th><th>Média parcial</th><th>Recuperação</th><th>Média do período após recuperação</th><th>Ausências</th></tr></thead>
+          <tbody>
+          {{range .Disciplinas}}
+            {{$nomeDisciplina := .Nome}}
+            {{if .NotasPeriodo}}
+              {{range .NotasPeriodo}}
+              <tr>
+                <td>{{$nomeDisciplina}}</td>
+                <td>{{.PeriodoNome}}</td>
+                <td>{{notaDecimal .MediaCalculada}}</td>
+                <td>{{notaOpcional .NotaRecuperacao}}</td>
+                <td>{{notaOpcional .MediaFinal}}</td>
+                <td>{{.TotalAusencias}}</td>
+              </tr>
+              {{end}}
+            {{else}}
+              <tr><td>{{.Nome}}</td><td>—</td><td>Sem notas lançadas</td><td>—</td><td>—</td><td>—</td></tr>
+            {{end}}
+          {{end}}
+          </tbody>
+        </table>
+        <h3>Resultados por disciplina</h3>
+        <ul>
+        {{range .Disciplinas}}
+          <li>
+            {{.Nome}} — {{statusTexto .Status}}
+            {{if .MediaRegular}}; média regular {{notaOpcional .MediaRegular}}{{end}}
+            {{if .NotaRecuperacao}}; recuperação anual {{notaOpcional .NotaRecuperacao}}{{end}}
+            {{if .MediaFinal}}; média final {{notaOpcional .MediaFinal}}{{end}}
+            {{if .FrequenciaPercentual}}; frequência {{percentualOpcional .FrequenciaPercentual}}{{end}}
+            {{if .VersaoPolitica}}; política v{{.VersaoPolitica}}{{end}}
+          </li>
+        {{end}}
+        </ul>
+        {{else}}
+        <p>Não há avaliações cadastradas para esta turma.</p>
+        {{end}}
+      </section>
+      {{end}}
+    {{else}}
+      <p>Não há alunos matriculados nesta turma.</p>
+    {{end}}
+    {{else}}
+      <p>Selecione uma turma para consultar os boletins:</p>
+      {{if .Turmas}}
+      <ul>
+        {{range .Turmas}}
+        <li><a href="/boletins/turmas/{{.ID}}">{{.Nome}} ({{.AnoLetivo}})</a></li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p>Não há turmas autorizadas para o seu perfil.</p>
+      {{end}}
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

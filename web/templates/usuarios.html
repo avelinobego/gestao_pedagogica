@@ -1,0 +1,29 @@
+{{define "usuarios.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usuários · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Usuários</h1>
+    <p><a href="/usuarios/novo">Cadastrar professor</a></p>
+    {{if .Usuarios}}
+    <table>
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th></tr></thead>
+      <tbody>
+      {{range .Usuarios}}
+        <tr><td>{{.Nome}}</td><td>{{.Email}}</td><td>{{.Papel}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhum usuário cadastrado.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

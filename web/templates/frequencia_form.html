@@ -1,0 +1,69 @@
+{{define "frequencia_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chamada · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Chamada por aula</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="get" action="/frequencia/nova">
+      <label for="turma_id">Turma</label>
+      <select id="turma_id" name="turma_id" required>
+        {{range .Turmas}}
+        <option value="{{.ID}}" {{if eq .ID $.TurmaID}}selected{{end}}>{{.Nome}} ({{.AnoLetivo}})</option>
+        {{end}}
+      </select>
+      <label for="periodo_letivo_id">Período letivo</label>
+      <select id="periodo_letivo_id" name="periodo_letivo_id" required>
+        {{range .Periodos}}
+        <option value="{{.ID}}" {{if eq .ID $.PeriodoID}}selected{{end}}>{{.Nome}} ({{.AnoLetivo}})</option>
+        {{end}}
+      </select>
+      <label for="data_aula">Data</label>
+      <input id="data_aula" name="data_aula" type="date" value="{{.DataAula}}" required>
+      <label for="numero_aula">Número da aula</label>
+      <input id="numero_aula" name="numero_aula" type="number" min="1" value="{{if .NumeroAula}}{{.NumeroAula}}{{else}}1{{end}}" required>
+      <button type="submit">Carregar alunos</button>
+    </form>
+
+    {{if .Alunos}}
+    <h2>Registre a situação de cada aluno</h2>
+    <p>Ausências justificadas continuam contando no total de ausências.</p>
+    <form method="post" action="/frequencia">
+      <input type="hidden" name="turma_id" value="{{.TurmaID}}">
+      <input type="hidden" name="periodo_letivo_id" value="{{.PeriodoID}}">
+      <input type="hidden" name="data_aula" value="{{.DataAula}}">
+      <input type="hidden" name="numero_aula" value="{{.NumeroAula}}">
+      <table>
+        <thead><tr><th>Aluno</th><th>Situação</th><th>Justificativa/observação</th></tr></thead>
+        <tbody>
+        {{range .Alunos}}
+          <tr>
+            <td>{{.AlunoNome}}<input type="hidden" name="aluno_id" value="{{.AlunoID}}"></td>
+            <td>
+              <select name="situacao_{{.AlunoID}}" required>
+                <option value="">Selecione</option>
+                <option value="PRESENTE" {{if eq .Situacao "PRESENTE"}}selected{{end}}>Presente</option>
+                <option value="AUSENTE" {{if eq .Situacao "AUSENTE"}}selected{{end}}>Ausente</option>
+                <option value="AUSENTE_JUSTIFICADA" {{if eq .Situacao "AUSENTE_JUSTIFICADA"}}selected{{end}}>Ausente — justificada</option>
+              </select>
+            </td>
+            <td><input name="observacao_{{.AlunoID}}" maxlength="2000" value="{{.Observacao}}" aria-label="Observação de {{.AlunoNome}}"></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      <button type="submit">Salvar chamada</button>
+    </form>
+    {{else if and .TurmaID .PeriodoID .DataAula .NumeroAula}}
+    <p>Não há alunos matriculados nesta turma para registrar.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

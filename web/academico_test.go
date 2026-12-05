@@ -75,7 +75,15 @@ func TestInicioAcademicoRedirecionaParaSecaoNaHome(t *testing.T) {
 }
 
 func TestHandlerCompoePaginaInicialEModulosSemConflito(t *testing.T) {
-	handler, err := NewHandler(&fakeMatriculaUseCases{}, &fakeAcademicoUseCases{})
+	handler, err := NewHandler(
+		&fakeMatriculaUseCases{},
+		&fakeAcademicoUseCases{},
+		&fakeAvaliacaoUseCases{},
+		&fakeFrequenciaUseCases{},
+		&fakeBoletimUseCases{},
+		&fakeAuthUseCases{},
+		false,
+	)
 	if err != nil {
 		t.Fatalf("NewHandler() retornou erro: %v", err)
 	}
@@ -86,6 +94,7 @@ func TestHandlerCompoePaginaInicialEModulosSemConflito(t *testing.T) {
 		{"/", "Organize a vida acadêmica em um só lugar"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, rota.caminho, nil)
+		req.AddCookie(&http.Cookie{Name: cookieSessao, Value: "admin-session"})
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
 		if res.Code != http.StatusOK {
@@ -96,6 +105,7 @@ func TestHandlerCompoePaginaInicialEModulosSemConflito(t *testing.T) {
 		}
 	}
 	req := httptest.NewRequest(http.MethodGet, "/academico", nil)
+	req.AddCookie(&http.Cookie{Name: cookieSessao, Value: "admin-session"})
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/#academico" {

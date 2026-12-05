@@ -1,0 +1,64 @@
+{{define "politica_avaliacao_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nova política · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Criar versão da política</h1>
+    <p>Valores institucionais não são preenchidos automaticamente. Deixe critérios pendentes em branco; a versão ficará como rascunho e não calculará aprovação.</p>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="post" action="/politicas-avaliacao">
+      <label for="instituicao_id">Instituição</label>
+      <select id="instituicao_id" name="instituicao_id" required>
+        <option value="">Selecione</option>
+        {{range .Instituicoes}}
+        <option value="{{.ID}}" {{if eq .ID $.Politica.InstituicaoID}}selected{{end}}>{{.Nome}}</option>
+        {{end}}
+      </select>
+
+      <label for="ano_letivo">Ano letivo</label>
+      <input id="ano_letivo" name="ano_letivo" type="number" min="2000" value="{{.Politica.AnoLetivo}}" required>
+
+      <label for="media_aprovacao">Média mínima de aprovação (0,01–10,00)</label>
+      <input id="media_aprovacao" name="media_aprovacao" type="number" min="0.01" max="10" step="0.01" value="{{notaInput .Politica.MediaAprovacao}}">
+
+      <label for="frequencia_minima">Frequência mínima (0–100%)</label>
+      <input id="frequencia_minima" name="frequencia_minima" type="number" min="0" max="100" step="0.01" value="{{percentualInput .Politica.FrequenciaMinima}}">
+
+      <label for="media_minima_recuperacao">Média mínima para elegibilidade à recuperação</label>
+      <input id="media_minima_recuperacao" name="media_minima_recuperacao" type="number" min="0" max="10" step="0.01" value="{{notaInput .Politica.MediaMinimaRecuperacao}}">
+
+      <label for="metodo_media_anual">Método da média anual</label>
+      <select id="metodo_media_anual" name="metodo_media_anual">
+        <option value="">A definir</option>
+        <option value="MEDIA_PERIODOS" {{if eq .Politica.MetodoMediaAnual "MEDIA_PERIODOS"}}selected{{end}}>Média dos períodos</option>
+        <option value="PESO_AVALIACOES" {{if eq .Politica.MetodoMediaAnual "PESO_AVALIACOES"}}selected{{end}}>Média ponderada das avaliações</option>
+      </select>
+
+      <label for="escopo_recuperacao">Escopo da recuperação</label>
+      <select id="escopo_recuperacao" name="escopo_recuperacao">
+        <option value="">A definir</option>
+        <option value="PERIODO" {{if eq .Politica.EscopoRecuperacao "PERIODO"}}selected{{end}}>Por período</option>
+        <option value="ANUAL" {{if eq .Politica.EscopoRecuperacao "ANUAL"}}selected{{end}}>Anual</option>
+      </select>
+
+      <label for="formula_recuperacao">Fórmula de composição da nota recuperada</label>
+      <select id="formula_recuperacao" name="formula_recuperacao">
+        <option value="">A definir</option>
+        <option value="MAIOR_NOTA" {{if eq .Politica.FormulaRecuperacao "MAIOR_NOTA"}}selected{{end}}>Manter a maior nota</option>
+        <option value="MEDIA_ARITMETICA" {{if eq .Politica.FormulaRecuperacao "MEDIA_ARITMETICA"}}selected{{end}}>Média aritmética</option>
+        <option value="SUBSTITUI_NOTA" {{if eq .Politica.FormulaRecuperacao "SUBSTITUI_NOTA"}}selected{{end}}>Substituir pela nota de recuperação</option>
+      </select>
+
+      <button type="submit">Salvar rascunho</button>
+      <a href="/politicas-avaliacao">Cancelar</a>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

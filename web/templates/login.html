@@ -1,0 +1,24 @@
+{{define "login.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · Gestão Pedagógica</title>
+</head>
+<body>
+  <main>
+    <h1>Gestão Pedagógica</h1>
+    <h2>Entrar</h2>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="post" action="/login">
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" value="{{.Email}}" required autocomplete="username">
+      <label for="senha">Senha</label>
+      <input id="senha" name="senha" type="password" required autocomplete="current-password">
+      <button type="submit">Entrar</button>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

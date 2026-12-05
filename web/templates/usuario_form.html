@@ -1,0 +1,38 @@
+{{define "usuario_form.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Novo professor · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Cadastrar professor</h1>
+    {{if .Erro}}<p role="alert">{{.Erro}}</p>{{end}}
+    <form method="post" action="/usuarios/novo">
+      <label for="nome">Nome</label>
+      <input id="nome" name="nome" maxlength="150" value="{{.Nome}}" required>
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" maxlength="254" value="{{.Email}}" required>
+      <label for="senha">Senha inicial (mínimo 12 caracteres)</label>
+      <input id="senha" name="senha" type="password" minlength="12" maxlength="72" required autocomplete="new-password">
+      <fieldset>
+        <legend>Turmas autorizadas</legend>
+        {{range .Turmas}}
+        <label>
+          <input type="checkbox" name="turma_id" value="{{.ID}}">
+          {{.Nome}} ({{.AnoLetivo}}) — {{.InstituicaoNome}}
+        </label>
+        {{else}}
+        <p>Cadastre uma turma antes de criar professores.</p>
+        {{end}}
+      </fieldset>
+      <button type="submit">Criar professor</button>
+      <a href="/usuarios">Cancelar</a>
+    </form>
+  </main>
+</body>
+</html>
+{{end}}

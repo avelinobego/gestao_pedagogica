@@ -1,0 +1,57 @@
+{{define "politicas_avaliacao.html"}}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Políticas de avaliação · Gestão Pedagógica</title>
+</head>
+<body>
+  <header>{{template "navigation.html" .}}</header>
+  <main>
+    <h1>Políticas de aprovação e recuperação</h1>
+    <p>As políticas são versionadas por instituição e ano letivo. Critérios em branco não são presumidos; uma política precisa estar completa e ativa para ser usada no fechamento.</p>
+    <p><a href="/politicas-avaliacao/nova">Criar nova versão</a> · <a href="/recuperacoes/nova">Registrar recuperação</a></p>
+    {{if .Politicas}}
+    <table>
+      <thead>
+        <tr>
+          <th>Instituição</th><th>Ano</th><th>Versão</th><th>Status</th>
+          <th>Média mínima</th><th>Frequência mínima</th><th>Recuperação</th><th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+      {{range .Politicas}}
+        <tr>
+          <td>{{.InstituicaoNome}}</td>
+          <td>{{.AnoLetivo}}</td>
+          <td>{{.Versao}}</td>
+          <td>{{.Status}}</td>
+          <td>{{notaInput .MediaAprovacao}}</td>
+          <td>{{percentualInput .FrequenciaMinima}}%</td>
+          <td>{{.EscopoRecuperacao}} · {{.FormulaRecuperacao}}</td>
+          <td>
+            {{if eq .Status "RASCUNHO"}}
+            <form method="post" action="/politicas-avaliacao/{{.ID}}/ativar">
+              <button type="submit">Ativar versão</button>
+            </form>
+            {{end}}
+            {{if eq .Status "ATIVA"}}
+            <form method="post" action="/politicas-avaliacao/fechar">
+              <input type="hidden" name="instituicao_id" value="{{.InstituicaoID}}">
+              <input type="hidden" name="ano_letivo" value="{{.AnoLetivo}}">
+              <button type="submit">Fechar ano e calcular resultados</button>
+            </form>
+            {{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p>Nenhuma política cadastrada. Crie um rascunho para a instituição e o ano letivo.</p>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

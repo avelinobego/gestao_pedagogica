@@ -12,6 +12,9 @@ func TestLoadConfig(t *testing.T) {
 	t.Setenv("DATABASE_DRIVER", "")
 	t.Setenv("DATABASE_DSN", "")
 	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "")
+	t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
 	dir := t.TempDir()
 	config := []byte("database:\n  driver: postgres\n  dsn: test-dsn\nserver:\n  address: 127.0.0.1:9090\n")
 	if err := os.WriteFile(filepath.Join(dir, "gestao.yaml"), config, 0o600); err != nil {
@@ -37,6 +40,9 @@ func TestLoadConfigEnderecoPadrao(t *testing.T) {
 	t.Setenv("DATABASE_DRIVER", "")
 	t.Setenv("DATABASE_DSN", "")
 	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "")
+	t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "gestao.yaml"), []byte("database: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -55,6 +61,9 @@ func TestLoadConfigHTTPAddrSobrescreveYAML(t *testing.T) {
 	t.Setenv("DATABASE_DRIVER", "")
 	t.Setenv("DATABASE_DSN", "")
 	t.Setenv("HTTP_ADDR", "127.0.0.1:9091")
+	t.Setenv("COOKIE_SECURE", "")
+	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "")
+	t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "gestao.yaml"), []byte("server:\n  address: 127.0.0.1:9090\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -73,5 +82,29 @@ func TestLoadConfigErroQuandoArquivoAusente(t *testing.T) {
 	_, err := shared.LoadConfig(t.TempDir())
 	if err == nil {
 		t.Fatal("LoadConfig() deveria falhar quando não há arquivo de configuração")
+	}
+}
+
+func TestLoadConfigLeBootstrapEFlagSecureDoAmbiente(t *testing.T) {
+	t.Setenv("DATABASE_DRIVER", "")
+	t.Setenv("DATABASE_DSN", "")
+	t.Setenv("HTTP_ADDR", "")
+	t.Setenv("COOKIE_SECURE", "true")
+	t.Setenv("BOOTSTRAP_ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("BOOTSTRAP_ADMIN_PASSWORD", "senha-super-segura-123")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gestao.yaml"), []byte("database: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := shared.LoadConfig(dir)
+	if err != nil {
+		t.Fatalf("LoadConfig() retornou erro: %v", err)
+	}
+	if !loaded.Server.CookieSecure {
+		t.Error("COOKIE_SECURE não habilitou cookies seguros")
+	}
+	if loaded.BootstrapAdmin.Email != "admin@example.com" || loaded.BootstrapAdmin.Password != "senha-super-segura-123" {
+		t.Errorf("bootstrap admin não carregado corretamente: %#v", loaded.BootstrapAdmin)
 	}
 }
